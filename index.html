@@ -3,597 +3,430 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Greenfluence 綠影力｜光域與迷霧 完整設計版</title>
+  <title>Greenfluence 3D｜光域與迷霧 沉浸版</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root {
-      --bg: #dceee2;
-      --ink: #13251d;
-      --muted: #536b5f;
-      --brand: #188052;
-      --brand-dark: #0f5c3a;
-      --brand-soft: #e2f4ea;
-      --gold: #d97706;
-      --gold-soft: #fef3c7;
-      --danger: #dc2626;
-      --panel: #ffffff;
-      --line: #cfe0d5;
-    }
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 10px;
-      background: radial-gradient(circle at top, #c7e6d1, var(--bg));
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
-      color: var(--ink);
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1f18; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; color: #fff; }
+    #canvas-container { width: 100vw; height: 100vh; display: block; }
+
+    /* 準心 */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 10px; height: 10px;
+      transform: translate(-50%, -50%); border: 2px solid rgba(255,255,255,0.85);
+      border-radius: 50%; pointer-events: none; z-index: 10; transition: all 0.15s;
     }
-    .shell {
-      width: 100%;
-      max-width: 440px;
-      height: 820px;
-      background: var(--panel);
-      border-radius: 30px;
-      border: 7px solid #16261e;
-      box-shadow: 0 24px 60px rgba(19, 37, 29, 0.24);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      position: relative;
+    #crosshair.active { width: 22px; height: 22px; border-color: #34d399; background: rgba(52,211,153,0.22); }
+
+    /* 左上 HUD */
+    #hud {
+      position: fixed; top: 14px; left: 14px; z-index: 20;
+      background: rgba(15, 31, 24, 0.72); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 10px 14px;
+      font-size: 0.82rem; line-height: 1.45; min-width: 190px;
     }
-    .hud {
-      padding: 10px 14px;
-      background: #f2faf4;
-      border-bottom: 1px solid var(--line);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
+    #hud strong { color: #34d399; }
+
+    /* 右上 學院排名 */
+    #rank-box {
+      position: fixed; top: 14px; right: 14px; z-index: 20;
+      background: rgba(15, 31, 24, 0.72); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 10px 14px;
+      font-size: 0.76rem; min-width: 155px;
     }
-    .hud-title { font-weight: 900; font-size: 0.94rem; }
-    .hud-pills { display: flex; gap: 5px; font-size: 0.72rem; font-weight: 800; }
-    .pill { padding: 4px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); }
-    .pill.gold { background: var(--gold-soft); color: #92400e; }
-    .weather-bar {
-      background: #13251d;
-      color: #e9f5ee;
-      font-size: 0.72rem;
-      padding: 5px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    .rank-line { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+
+    /* 中央互動提示 */
+    #prompt {
+      position: fixed; bottom: 105px; left: 50%; transform: translateX(-50%);
+      background: rgba(16, 185, 129, 0.92); color: #052e16; font-weight: 900;
+      padding: 10px 18px; border-radius: 999px; font-size: 0.9rem; z-index: 25;
+      display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.35); cursor: pointer;
+    }
+    #prompt.show { display: block; }
+
+    /* 開始遮罩 */
+    #overlay {
+      position: fixed; inset: 0; background: radial-gradient(circle, rgba(16,42,31,0.88), rgba(6,18,13,0.96));
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      text-align: center; z-index: 50; padding: 24px;
+    }
+    #overlay h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: 1px; color: #6ee7b7; }
+    #overlay p { margin: 0 0 22px; color: #d1fae5; max-width: 380px; line-height: 1.6; font-size: 0.92rem; }
+    #start-btn {
+      border: 0; border-radius: 999px; padding: 14px 34px; font-size: 1.05rem; font-weight: 900;
+      background: linear-gradient(135deg, #10b981, #059669); color: #fff; cursor: pointer;
+      box-shadow: 0 10px 30px rgba(16,185,129,0.45);
     }
 
-    .view { flex: 1; overflow-y: auto; display: none; position: relative; }
-    .view.active { display: block; }
+    /* 手機虛擬操作區 */
+    #mobile-controls {
+      position: fixed; bottom: 18px; left: 18px; right: 18px; z-index: 20;
+      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
+    }
+    .dpad {
+      display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 42px);
+      gap: 6px; pointer-events: auto;
+    }
+    .dpad button {
+      border: 1px solid rgba(255,255,255,0.28); background: rgba(15,31,24,0.65); color: #fff;
+      border-radius: 12px; font-size: 1rem; font-weight: 900; backdrop-filter: blur(4px);
+    }
+    #act-mobile {
+      pointer-events: auto; border: 0; border-radius: 50%; width: 64px; height: 64px;
+      background: rgba(16,185,129,0.85); color: #052e16; font-weight: 900; font-size: 0.85rem;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
 
-    /* 地圖舞台 */
-    .map-wrap {
-      position: relative;
-      width: 100%;
-      height: 365px;
-      background:
-        linear-gradient(rgba(255,255,255,0.22) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255,255,255,0.22) 1px, transparent 1px),
-        radial-gradient(circle at 20% 25%, #c2ebcd 0%, #a5dfb6 45%, #8ed0a2 100%);
-      background-size: 36px 36px, 36px 36px, 100% 100%;
-      overflow: hidden;
-      cursor: crosshair;
+    /* 訊息通知 */
+    #toast {
+      position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+      background: rgba(15,31,24,0.9); border: 1px solid #34d399; color: #a7f3d0;
+      padding: 8px 16px; border-radius: 999px; font-size: 0.82rem; font-weight: 800;
+      z-index: 40; opacity: 0; transition: opacity 0.25s; pointer-events: none;
     }
-    .road-h {
-      position: absolute; left: 0; right: 0; top: 47%; height: 32px;
-      background: #e9ecea; border-top: 2px dashed #c8d2cc; border-bottom: 2px dashed #c8d2cc; pointer-events: none;
-    }
-    .road-v {
-      position: absolute; top: 0; bottom: 0; left: 46%; width: 32px;
-      background: #e9ecea; border-left: 2px dashed #c8d2cc; border-right: 2px dashed #c8d2cc; pointer-events: none;
-    }
-    .node {
-      position: absolute; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
-      transition: transform 0.2s ease;
-    }
-    .node .icon {
-      width: 44px; height: 44px; border-radius: 15px; background: rgba(255,255,255,0.94);
-      border: 2px solid var(--brand); display: grid; place-items: center; font-size: 1.3rem;
-      margin: 0 auto 2px; box-shadow: 0 5px 12px rgba(0,0,0,0.12);
-    }
-    .node.boss .icon { border-color: var(--danger); background: #fef2f2; }
-    .node.npc .icon { border-color: #7c3aed; background: #f5f3ff; }
-    .node.active { transform: translate(-50%, -50%) scale(1.14); }
-    .node.active .icon { box-shadow: 0 0 0 6px rgba(24,128,82,0.28); }
-    .node .label {
-      font-size: 0.65rem; font-weight: 800; background: rgba(19,37,29,0.82); color: #fff;
-      padding: 2px 6px; border-radius: 999px; white-space: nowrap;
-    }
-    .shield-mini { width: 42px; height: 4px; background: rgba(0,0,0,0.18); border-radius: 999px; margin: 2px auto 0; overflow: hidden; }
-    .shield-mini div { height: 100%; background: #10b981; }
-
-    .flower { position: absolute; transform: translate(-50%, -50%); font-size: 0.85rem; pointer-events: none; }
-    .player {
-      position: absolute; transform: translate(-50%, -50%); font-size: 2rem; z-index: 10;
-      transition: left 0.14s linear, top 0.14s linear; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.22));
-      pointer-events: none;
-    }
-    .player.walk { animation: hop 0.2s ease; }
-    @keyframes hop { 0%,100%{transform:translate(-50%,-50%)} 50%{transform:translate(-50%,-72%) scale(1.1)} }
-    .pop {
-      position: absolute; transform: translate(-50%, -50%); font-weight: 900; font-size: 0.92rem;
-      color: var(--brand-dark); text-shadow: 0 2px 4px #fff; z-index: 20; pointer-events: none;
-      animation: floatUp 0.9s ease forwards;
-    }
-    @keyframes floatUp { 0%{opacity:1;transform:translate(-50%,-18px)} 100%{opacity:0;transform:translate(-50%,-62px)} }
-
-    /* 控制列 */
-    .pad-panel { padding: 10px 14px; background: #f8fcf9; border-top: 1px solid var(--line); }
-    .action-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
-    .hint { font-size: 0.78rem; font-weight: 700; color: #2b4739; flex: 1; }
-    button { border: 0; border-radius: 12px; padding: 9px 12px; font-weight: 800; font-size: 0.82rem; cursor: pointer; }
-    button:active { transform: scale(0.97); }
-    .btn-main { background: var(--brand); color: #fff; }
-    .btn-main:disabled { background: #a8bdb1; cursor: not-allowed; }
-    .btn-gold { background: var(--gold); color: #fff; }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .btn-soft { background: var(--brand-soft); color: var(--brand-dark); }
-    .btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--line); }
-    .dpad-wrap { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .dpad { display: grid; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(2, 32px); gap: 4px; }
-    .dpad button { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 0; font-weight: 900; }
-    .mini-box { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; font-size: 0.73rem; }
-    .status-line { font-size: 0.71rem; color: var(--brand-dark); text-align: center; font-weight: 700; margin-top: 6px; }
-
-    /* 一般分頁內容 */
-    .pad { padding: 14px; }
-    h2 { margin: 0 0 4px; font-size: 1.15rem; }
-    .sub { margin: 0 0 10px; font-size: 0.8rem; color: var(--muted); }
-    .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 10px; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .bar { height: 10px; background: #e6efea; border-radius: 999px; overflow: hidden; margin: 6px 0; }
-    .bar div { height: 100%; background: var(--brand); transition: width 0.3s ease; }
-    .bar.hp div { background: linear-gradient(90deg, #dc2626, #f97316); }
-    .skill-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-    .skill-card {
-      border: 1px solid var(--line); border-radius: 12px; padding: 9px 6px; text-align: center;
-      background: #f8fcf9; cursor: pointer; font-size: 0.74rem; font-weight: 800;
-    }
-    .skill-card .emo { font-size: 1.35rem; display: block; margin-bottom: 2px; }
-    .list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
-    .list li {
-      font-size: 0.78rem; padding: 8px 10px; background: #f5faf7; border: 1px solid var(--line);
-      border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    }
-    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .chip-row button { font-size: 0.74rem; padding: 6px 9px; }
-
-    /* NPC 彈窗 */
-    .modal-bg {
-      position: absolute; inset: 0; background: rgba(19,37,29,0.52); display: none;
-      place-items: center; padding: 18px; z-index: 50;
-    }
-    .modal-bg.show { display: grid; }
-    .modal {
-      width: 100%; background: #fff; border-radius: 22px; padding: 16px;
-      box-shadow: 0 18px 40px rgba(0,0,0,0.28);
-    }
-    .npc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .npc-ava { width: 46px; height: 46px; border-radius: 15px; background: #f3e8ff; display: grid; place-items: center; font-size: 1.5rem; }
-
-    .nav {
-      display: grid; grid-template-columns: repeat(4, 1fr);
-      border-top: 1px solid var(--line); background: #f2faf4;
-    }
-    .nav button {
-      border-radius: 0; background: transparent; color: var(--muted); padding: 9px 4px;
-      font-size: 0.72rem; display: flex; flex-direction: column; align-items: center; gap: 2px;
-    }
-    .nav button.active { color: var(--brand-dark); background: var(--brand-soft); }
-    .toast {
-      position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
-      background: #13251d; color: #fff; padding: 8px 14px; border-radius: 999px;
-      font-size: 0.78rem; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 60;
-    }
-    .toast.show { opacity: 1; }
+    #toast.show { opacity: 1; }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <div class="hud">
-      <div class="hud-title">🌱 綠影力：光域戰役</div>
-      <div class="hud-pills">
-        <span class="pill" id="hudEnergy">⚡ 120</span>
-        <span class="pill gold" id="hudCrystal">💎 3</span>
-      </div>
-    </div>
-    <div class="weather-bar">
-      <span>🌧️ 西屯午後陣雨・低碳交通護盾 +20%</span>
-      <span id="hudCrewName">金融學院</span>
-    </div>
+  <div id="canvas-container"></div>
+  <div id="crosshair"></div>
 
-    <!-- 1. 世界地圖 -->
-    <section class="view active" id="view-map">
-      <div class="map-wrap" id="map">
-        <div class="road-h"></div>
-        <div class="road-v"></div>
-        <div id="flowers"></div>
-        <div id="nodes"></div>
-        <div class="player" id="player">🌱</div>
-      </div>
-
-      <div class="pad-panel">
-        <div class="action-row">
-          <div class="hint" id="hintText">點地圖或方向鍵移動，靠近據點／NPC 互動！</div>
-          <button class="btn-main" id="actBtn" disabled onclick="interactNearby()">互動</button>
-        </div>
-        <div class="dpad-wrap">
-          <div class="dpad">
-            <div></div><button onclick="move(0,-28)">↑</button><div></div>
-            <button onclick="move(-28,0)">←</button><button onclick="move(0,28)">↓</button><button onclick="move(28,0)">→</button>
-          </div>
-          <div class="mini-box" id="miniRank">載入學院排名中...</div>
-        </div>
-        <div class="status-line" id="syncStatus">已連線 Supabase 即時同步</div>
-      </div>
-    </section>
-
-    <!-- 2. Boss 共鬥 & 技能卡 -->
-    <section class="view" id="view-boss">
-      <div class="pad">
-        <h2>👾 逢甲夜市碳排怪獸</h2>
-        <p class="sub">非同步共鬥：湊齊「交通＋環保杯＋回收」觸發三色共鳴 ×2 暴擊！</p>
-
-        <div class="card" style="background:#fef2f2;border-color:#fecaca;">
-          <div class="row">
-            <strong>Boss 剩餘血量</strong>
-            <span id="bossHpText" style="font-weight:900;color:var(--danger);">1,850 / 2,500</span>
-          </div>
-          <div class="bar hp"><div id="bossHpBar" style="width:74%;"></div></div>
-          <div class="sub" style="margin:2px 0 0;">連擊狀態：<strong id="comboState">尚未集滿（0/3 屬性）</strong></div>
-        </div>
-
-        <div class="card">
-          <strong>選擇技能卡出招（耗 1 破盾水晶或免費演練）</strong>
-          <div class="skill-grid">
-            <div class="skill-card" onclick="castSkill('cup', '循環杯護盾', 80)">
-              <span class="emo">☕</span>循環杯護盾<br><small>傷 80 / 減衰減</small>
-            </div>
-            <div class="skill-card" onclick="castSkill('transit', '捷運衝刺', 110)">
-              <span class="emo">🚌</span>捷運衝刺<br><small>傷 110 / 高爆發</small>
-            </div>
-            <div class="skill-card" onclick="castSkill('recycle', '回收淨化', 70)">
-              <span class="emo">♻️</span>回收淨化<br><small>傷 70 / 疊倍率</small>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <strong>小隊共鬥戰報</strong>
-          <ul class="list" id="bossLog"></ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. 社交留言板 & 據點守塔 -->
-    <section class="view" id="view-social">
-      <div class="pad">
-        <h2>💬 據點留言板＆守塔</h2>
-        <p class="sub">預設戰術喊話（防洗版、護隱私），一起守住學院領地！</p>
-
-        <div class="card">
-          <strong>一鍵發出戰術喊話</strong>
-          <div class="chip-row">
-            <button class="btn-soft" onclick="postShout('金融學院已守住據點！')">金融學院守住！</button>
-            <button class="btn-soft" onclick="postShout('Boss 差一點破盾，求支援！')">差一點破盾求支援</button>
-            <button class="btn-soft" onclick="postShout('我剛帶循環杯觸發暴擊了！')">剛帶循環杯暴擊</button>
-            <button class="btn-outline" onclick="pingSquad()">📣 呼叫隊友支援</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <strong>最新留言牆</strong>
-          <ul class="list" id="shoutList"></ul>
-        </div>
-
-        <div class="card">
-          <div class="row">
-            <strong>🛡️ 學院領地即時排行</strong>
-            <button class="btn-outline" style="padding:5px 8px;font-size:0.72rem;" onclick="copyShareCard()">複製戰報卡</button>
-          </div>
-          <ul class="list" id="socialRank"></ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. 專款公投 & 治理 -->
-    <section class="view" id="view-gov">
-      <div class="pad">
-        <h2>🏛️ 專款公投＆治理</h2>
-        <p class="sub">達標解鎖企業專款 NT$50,000，由玩家投票決定真實去向。</p>
-
-        <div class="card">
-          <strong>投票：本季企業永續專款優先投入？</strong>
-          <div style="display:grid;gap:7px;margin-top:8px;">
-            <button class="btn-outline" onclick="voteFund('節能')">⚡ 校園節能設備升級（<span id="v1">42</span>%）</button>
-            <button class="btn-outline" onclick="voteFund('循環杯')">☕ 循環杯站點清洗補助（<span id="v2">35</span>%）</button>
-            <button class="btn-outline" onclick="voteFund('植樹')">🌳 都市減碳公益植樹（<span id="v3">23</span>%）</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <strong>👥 遊戲內 4 位功能型 NPC</strong>
-          <div class="chip-row">
-            <button class="btn-soft" onclick="openNpc('mayor')">🧑‍🌾 里長伯</button>
-            <button class="btn-soft" onclick="openNpc('audit')">🕵️ 鷹眼探員</button>
-            <button class="btn-soft" onclick="openNpc('router')">🤖 路由嚮導</button>
-            <button class="btn-soft" onclick="openNpc('host')">🎤 活動策展人</button>
-          </div>
-        </div>
-
-        <div class="card" style="font-size:0.78rem;line-height:1.5;color:#2b4739;">
-          <strong>雙層經濟與反漂綠規則：</strong><br>
-          • 基礎能量 ⚡：散步與自主打卡獲得，養精靈用、不兌現。<br>
-          • 破盾水晶 💎：QR／載具／交通驗證獲得，驅動 Boss、守塔與專款。
-        </div>
-      </div>
-    </section>
-
-    <!-- NPC 對話視窗 -->
-    <div class="modal-bg" id="npcModal" onclick="if(event.target===this) closeNpc()">
-      <div class="modal">
-        <div class="npc-head">
-          <div class="npc-ava" id="npcAva">🧑‍🌾</div>
-          <div>
-            <strong id="npcName">里長伯</strong>
-            <div class="sub" style="margin:0;" id="npcRole">據點巡守員</div>
-          </div>
-        </div>
-        <p id="npcText" style="font-size:0.86rem;line-height:1.55;margin:6px 0 12px;"></p>
-        <button class="btn-main" style="width:100%;" onclick="closeNpc()">知道了，繼續行動</button>
-      </div>
-    </div>
-
-    <div class="toast" id="toast"></div>
-
-    <nav class="nav">
-      <button class="active" onclick="switchTab('map', this)"><span>🗺️</span>地圖</button>
-      <button onclick="switchTab('boss', this)"><span>⚔️</span>Boss戰</button>
-      <button onclick="switchTab('social', this)"><span>💬</span>社交</button>
-      <button onclick="switchTab('gov', this)"><span>🏛️</span>治理</button>
-    </nav>
+  <div id="hud">
+    <div><strong>🌱 綠影力 3D</strong>（逢甲金融學院）</div>
+    <div>基礎能量：<strong id="energy-txt">120</strong> ⚡</div>
+    <div>破盾水晶：<strong id="crystal-txt">3</strong> 💎</div>
+    <div id="sync-txt" style="font-size:0.7rem;color:#fcd34d;">Supabase 連線中...</div>
   </div>
 
-  <script>
+  <div id="rank-box">
+    <div style="font-weight:900;color:#6ee7b7;margin-bottom:4px;">⚔️ 學院即時排名</div>
+    <div id="rank-list">載入中...</div>
+  </div>
+
+  <div id="prompt" onclick="triggerInteract()">按 E 或點擊互動</div>
+  <div id="toast"></div>
+
+  <div id="mobile-controls">
+    <div class="dpad">
+      <div></div><button id="btn-f">↑</button><div></div>
+      <button id="btn-l">←</button><button id="btn-b">↓</button><button id="btn-r">→</button>
+    </div>
+    <button id="act-mobile" onclick="triggerInteract()">互動</button>
+  </div>
+
+  <div id="overlay">
+    <h1>GREENFLUENCE 3D</h1>
+    <p>
+      歡迎進入「光域與迷霧」第一人稱 3D 校園。<br>
+      電腦：<b>點畫面後轉滑鼠看四周，WASD 走路，E 互動</b>。<br>
+      手機：<b>左側按鈕移動，滑動畫面轉視角，點右側互動</b>。
+    </p>
+    <button id="start-btn">進入 3D 世界</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+    // 1. Supabase 連線
     const SUPABASE_URL = "https://rpvolwdxgxuyccrqjgjj.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_QM5w9qtk4g45_zfe7r0bxg_pBnUBp17";
-    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const NPCS = {
-      mayor:  { ava: "🧑‍🌾", name: "里長伯",     role: "據點巡守員",   text: "歡迎來到光域！逢甲周邊的循環杯站和回收站都需要大家定期補充能量，否則護盾會慢慢衰減喔。" },
-      audit:  { ava: "🕵️", name: "鷹眼探員",   role: "治理審計官",   text: "為了防止有人刷分或漂綠，自主申報只給基礎能量 ⚡；只有 QR、交通票證或載具驗證才能拿到破盾水晶 💎！" },
-      router: { ava: "🤖", name: "路由嚮導",   role: "AI 權益導航",  text: "我不另創封閉點數，而是幫你把這趟低碳行動自動比對：環保綠點＋合作銀行回饋＋任務加碼一次領齊。" },
-      host:   { ava: "🎤", name: "活動策展人", role: "限時 Boss 主辦", text: "大型演唱會和逢甲校慶都會開啟世界 Boss 戰！湊滿『交通＋環保杯＋回收』三種屬性就能觸發 ×2 共鳴爆發！" }
-    };
+    let energy = 120;
+    let crystals = 3;
+    const syncTxt = document.getElementById('sync-txt');
+    const rankList = document.getElementById('rank-list');
+    const toastEl = document.getElementById('toast');
 
-    const NODES = [
-      { id: "cup",     x: 20, y: 24, icon: "☕", name: "循環杯補給站", kind: "action", type: "cup",     tier: "qr_verified",      power: 40, shield: 82 },
-      { id: "transit", x: 78, y: 24, icon: "🚌", name: "大眾運輸站",   kind: "action", type: "transit", tier: "qr_verified",      power: 25, shield: 65 },
-      { id: "recycle", x: 22, y: 78, icon: "♻️", name: "資源回收站",   kind: "action", type: "recycle", tier: "qr_verified",      power: 20, shield: 74 },
-      { id: "boss",    x: 78, y: 78, icon: "👾", name: "碳排怪獸",     kind: "boss" },
-      { id: "npc",     x: 50, y: 22, icon: "🕵️", name: "鷹眼探員",     kind: "npc", npcId: "audit" }
-    ];
-
-    let state = {
-      px: 50, py: 52, energy: 120, crystals: 3, bossHp: 1850, bossMax: 2500,
-      comboTypes: [],
-      shouts: [
-        { who: "金融學院・隊長", text: "今天下午一起衝循環杯補給站！" },
-        { who: "金融學院・隊友", text: "我剛搭公車觸發雨天護盾 +20%" }
-      ],
-      bossLogs: [
-        { text: "金融學院・隊友 施放「捷運衝刺」", val: "-110 HP" }
-      ],
-      votes: { a: 42, b: 35, c: 23 },
-      crews: []
-    };
-
-    const mapEl = document.getElementById("map");
-    const playerEl = document.getElementById("player");
-    const nodesEl = document.getElementById("nodes");
-    const flowersEl = document.getElementById("flowers");
-    let activeNode = null;
-    let flowerCount = 0;
-
-    function toast(msg) {
-      const t = document.getElementById("toast");
-      t.textContent = msg; t.classList.add("show");
-      setTimeout(() => t.classList.remove("show"), 1900);
-    }
-    function floatPop(text) {
-      const p = document.createElement("div");
-      p.className = "pop"; p.style.left = state.px + "%"; p.style.top = state.py + "%";
-      p.textContent = text; mapEl.appendChild(p);
-      setTimeout(() => p.remove(), 900);
-    }
-    function switchTab(tab, btn) {
-      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-      document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
-      document.getElementById("view-" + tab).classList.add("active");
-      btn.classList.add("active");
-      renderUI();
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 2200);
     }
 
-    function renderNodes() {
-      nodesEl.innerHTML = NODES.map(n => `
-        <div class="node ${n.kind === "boss" ? "boss" : n.kind === "npc" ? "npc" : ""}" id="node-${n.id}" style="left:${n.x}%; top:${n.y}%;">
-          <div class="icon">${n.icon}</div>
-          <div class="label">${n.name}</div>
-          ${n.shield !== undefined ? `<div class="shield-mini"><div style="width:${n.shield}%;"></div></div>` : ""}
-        </div>
-      `).join("");
-    }
-
-    function checkNear() {
-      activeNode = null;
-      NODES.forEach(n => {
-        const el = document.getElementById("node-" + n.id);
-        if (!el) return;
-        const d = Math.hypot(state.px - n.x, state.py - n.y);
-        if (d < 16) { activeNode = n; el.classList.add("active"); }
-        else el.classList.remove("active");
-      });
-      const hint = document.getElementById("hintText");
-      const btn = document.getElementById("actBtn");
-      if (!activeNode) {
-        hint.textContent = "點地圖或方向鍵移動，靠近據點／NPC 互動！";
-        btn.textContent = "互動"; btn.disabled = true;
-      } else if (activeNode.kind === "npc") {
-        hint.textContent = `遇到 NPC「${activeNode.name}」`;
-        btn.textContent = "對話"; btn.disabled = false;
-      } else if (activeNode.kind === "boss") {
-        hint.textContent = "已進入 Boss 戰場！";
-        btn.textContent = "出招打王"; btn.disabled = false;
-      } else {
-        hint.textContent = `抵達「${activeNode.name}」（護盾 ${activeNode.shield}%）`;
-        btn.textContent = `淨化 +${activeNode.power}⚡`; btn.disabled = false;
+    async function loadCrews() {
+      const { data, error } = await sb.from('crews').select('*').order('total_power', { ascending: false });
+      if (error || !data) {
+        syncTxt.textContent = "無法讀取 Supabase";
+        return;
       }
+      syncTxt.textContent = "✅ 已即時同步 Supabase";
+      rankList.innerHTML = data.map((c, i) => `
+        <div class="rank-line"><span>${i+1}. ${c.name}</span><strong>${c.total_power.toLocaleString()}</strong></div>
+      `).join('');
     }
 
-    function setPos(nx, ny) {
-      const ox = state.px, oy = state.py;
-      state.px = Math.max(7, Math.min(93, nx));
-      state.py = Math.max(9, Math.min(91, ny));
-      playerEl.style.left = state.px + "%";
-      playerEl.style.top = state.py + "%";
-      playerEl.classList.remove("walk"); void playerEl.offsetWidth; playerEl.classList.add("walk");
-      if (Math.hypot(state.px - ox, state.py - oy) > 5 && flowerCount < 32) {
-        const f = document.createElement("div");
-        f.className = "flower"; f.style.left = ox + "%"; f.style.top = oy + "%";
-        f.textContent = ["🌸","🌼","🌷","🍀"][Math.floor(Math.random()*4)];
-        flowersEl.appendChild(f); flowerCount++;
-      }
-      state.energy += 2;
-      document.getElementById("hudEnergy").textContent = `⚡ ${state.energy}`;
-      checkNear();
-    }
-
-    function move(dx, dy) {
-      const r = mapEl.getBoundingClientRect();
-      setPos(state.px + (dx / r.width) * 100, state.py + (dy / r.height) * 100);
-    }
-
-    mapEl.addEventListener("click", (e) => {
-      const r = mapEl.getBoundingClientRect();
-      setPos(((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100);
-    });
-    window.addEventListener("keydown", (e) => {
-      if (["ArrowUp","w","W"].includes(e.key)) move(0, -28);
-      if (["ArrowDown","s","S"].includes(e.key)) move(0, 28);
-      if (["ArrowLeft","a","A"].includes(e.key)) move(-28, 0);
-      if (["ArrowRight","d","D"].includes(e.key)) move(28, 0);
-    });
-
-    async function pushCrewPower(type, tier, power) {
-      document.getElementById("syncStatus").textContent = "正在同步戰力至 Supabase...";
-      const { data: crew } = await sb.from("crews").select("id, total_power").eq("name", "逢甲金融學院").single();
-      if (!crew) { document.getElementById("syncStatus").textContent = "讀取學院失敗（請確認已建表）"; return; }
-      await sb.from("action_logs").insert({ crew_id: crew.id, action_type: type, verification_tier: tier, power_gained: power });
-      await sb.from("crews").update({ total_power: crew.total_power + power, updated_at: new Date().toISOString() }).eq("id", crew.id);
-      document.getElementById("syncStatus").textContent = `✅ 已同步！逢甲金融學院 +${power} 戰力`;
+    async function pushPower(type, tier, power) {
+      syncTxt.textContent = "寫入戰力中...";
+      const { data: crew } = await sb.from('crews').select('id, total_power').eq('name', '逢甲金融學院').single();
+      if (!crew) { syncTxt.textContent = "找不到學院資料"; return; }
+      await sb.from('action_logs').insert({ crew_id: crew.id, action_type: type, verification_tier: tier, power_gained: power });
+      await sb.from('crews').update({ total_power: crew.total_power + power, updated_at: new Date().toISOString() }).eq('id', crew.id);
+      syncTxt.textContent = `✅ 金融學院 +${power} 戰力`;
       loadCrews();
     }
 
-    function interactNearby() {
-      if (!activeNode) return;
-      if (activeNode.kind === "npc") { openNpc(activeNode.npcId); return; }
-      if (activeNode.kind === "boss") {
-        switchTab("boss", document.querySelectorAll(".nav button")[1]); return;
-      }
-      activeNode.shield = Math.min(100, activeNode.shield + 10);
-      state.crystals += 1;
-      floatPop(`+${activeNode.power}⚡ +1💎`);
-      toast(`已淨化「${activeNode.name}」，獲得破盾水晶！`);
-      renderNodes(); checkNear(); renderUI();
-      pushCrewPower(activeNode.type, activeNode.tier, activeNode.power);
-    }
-
-    function castSkill(type, name, baseDmg) {
-      if (!state.comboTypes.includes(type)) state.comboTypes.push(type);
-      const isCombo = state.comboTypes.length >= 3;
-      const dmg = isCombo ? baseDmg * 2 : baseDmg;
-      state.bossHp = Math.max(0, state.bossHp - dmg);
-      state.bossLogs.unshift({ text: `我 施放「${name}」${isCombo ? "🔥三色共鳴" : ""}`, val: `-${dmg} HP` });
-      if (isCombo) {
-        state.comboTypes = [];
-        toast(`🔥 三色共鳴暴擊！造成 ${dmg} 傷害`);
-      } else {
-        toast(`施放「${name}」造成 ${dmg} 傷害`);
-      }
-      renderUI();
-      pushCrewPower(type, "qr_verified", isCombo ? 45 : 25);
-    }
-
-    function postShout(text) {
-      state.shouts.unshift({ who: "我（金融學院）", text });
-      if (state.shouts.length > 6) state.shouts.pop();
-      toast("已張貼到據點留言板");
-      renderUI();
-    }
-    function pingSquad() { toast("📣 已向小隊送出支援提醒！"); }
-    function copyShareCard() {
-      const txt = `【Greenfluence 光域戰報】我所屬「逢甲金融學院」，目前能量 ${state.energy}、Boss 剩餘 ${state.bossHp} HP，一起來守塔！`;
-      navigator.clipboard?.writeText(txt).catch(() => {});
-      toast("已複製戰報卡文字");
-    }
-    function voteFund(choice) {
-      if (choice === "節能") state.votes.a += 1;
-      if (choice === "循環杯") state.votes.b += 1;
-      if (choice === "植樹") state.votes.c += 1;
-      toast(`已投票支持「${choice}」`);
-      renderUI();
-    }
-    function openNpc(id) {
-      const n = NPCS[id]; if (!n) return;
-      document.getElementById("npcAva").textContent = n.ava;
-      document.getElementById("npcName").textContent = n.name;
-      document.getElementById("npcRole").textContent = n.role;
-      document.getElementById("npcText").textContent = n.text;
-      document.getElementById("npcModal").classList.add("show");
-    }
-    function closeNpc() { document.getElementById("npcModal").classList.remove("show"); }
-
-    async function loadCrews() {
-      const { data, error } = await sb.from("crews").select("*").order("total_power", { ascending: false });
-      if (error || !data) return;
-      state.crews = data;
-      const html = data.map((c, i) => `<div style="display:flex;justify-content:space-between;padding:1px 0;"><span>${i+1}. ${c.name}</span><strong>${c.total_power.toLocaleString()}</strong></div>`).join("");
-      document.getElementById("miniRank").innerHTML = html;
-      renderUI();
-    }
-
-    function renderUI() {
-      document.getElementById("hudEnergy").textContent = `⚡ ${state.energy}`;
-      document.getElementById("hudCrystal").textContent = `💎 ${state.crystals}`;
-      document.getElementById("bossHpText").textContent = `${state.bossHp.toLocaleString()} / ${state.bossMax.toLocaleString()}`;
-      document.getElementById("bossHpBar").style.width = `${Math.round((state.bossHp / state.bossMax) * 100)}%`;
-      document.getElementById("comboState").textContent = `已集 ${state.comboTypes.length}/3 屬性`;
-      document.getElementById("bossLog").innerHTML = state.bossLogs.map(l => `<li><span>${l.text}</span><strong style="color:var(--danger);">${l.val}</strong></li>`).join("");
-      document.getElementById("shoutList").innerHTML = state.shouts.map(s => `<li><span><strong>${s.who}：</strong>${s.text}</span></li>`).join("");
-      document.getElementById("socialRank").innerHTML = state.crews.map((c, i) => `<li><span>${i+1}. ${c.name}</span><strong>⚡ ${c.total_power.toLocaleString()}</strong></li>`).join("");
-      const sum = state.votes.a + state.votes.b + state.votes.c;
-      document.getElementById("v1").textContent = Math.round((state.votes.a / sum) * 100);
-      document.getElementById("v2").textContent = Math.round((state.votes.b / sum) * 100);
-      document.getElementById("v3").textContent = Math.round((state.votes.c / sum) * 100);
-    }
-
-    // 據點護盾每 15 秒緩慢衰減（模擬輪替守塔）
-    setInterval(() => {
-      NODES.forEach(n => { if (n.shield !== undefined && n.shield > 15) n.shield -= 1; });
-      renderNodes(); checkNear();
-    }, 15000);
-
-    renderNodes(); setPos(50, 52); renderUI();
-    sb.channel("crews-realtime").on("postgres_changes", { event: "*", schema: "public", table: "crews" }, loadCrews).subscribe();
+    sb.channel('crews-3d').on('postgres_changes', { event: '*', schema: 'public', table: 'crews' }, loadCrews).subscribe();
     loadCrews();
+
+    // 2. 建立 3D 場景、霧氣、光源
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x88c9b8);
+    scene.fog = new THREE.FogExp2(0x88c9b8, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 1.75, 14);
+    camera.rotation.order = 'YXZ';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xeafff5, 0x2d5a45, 1.15);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff6dd, 1.3);
+    dirLight.position.set(20, 35, 15);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // 地面草皮 & 十字道路
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(160, 160),
+      new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+    const road1 = new THREE.Mesh(new THREE.PlaneGeometry(6, 120), roadMat);
+    road1.rotation.x = -Math.PI / 2; road1.position.y = 0.02; scene.add(road1);
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(120, 6), roadMat);
+    road2.rotation.x = -Math.PI / 2; road2.position.y = 0.02; scene.add(road2);
+
+    // 裝飾樹木（營造走動空間感）
+    function addTree(x, z) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x6b4423 }));
+      trunk.position.y = 1.1; g.add(trunk);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 }));
+      crown.position.y = 3.1; g.add(crown);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+    const treeCoords = [[-10,-8],[-14,6],[11,-10],[14,8],[-22,-16],[22,-16],[-20,18],[20,18],[-8,22],[10,24],[0,-28]];
+    treeCoords.forEach(([x, z]) => addTree(x, z));
+
+    // 3. 建立 3D 互動據點與 Boss
+    const interactables = [];
+
+    function createStation(x, z, color, title, type, tier, power) {
+      const group = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 0.5, 16), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      base.position.y = 0.25; group.add(base);
+
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45 }));
+      crystal.position.y = 2.0; group.add(crystal);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.08, 12, 32), new THREE.MeshBasicMaterial({ color }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 2.0; group.add(ring);
+
+      group.position.set(x, 0, z);
+      scene.add(group);
+      interactables.push({ group, floatObj: crystal, ringObj: ring, title, type, tier, power, isBoss: false });
+    }
+
+    createStation(-9, 0, 0x10b981, '☕ 循環杯補給站 (+40⚡)', 'cup', 'qr_verified', 40);
+    createStation(9, 0, 0x38bdf8, '🚌 大眾運輸站 (+25⚡)', 'transit', 'qr_verified', 25);
+    createStation(0, -10, 0xf59e0b, '♻️ 資源回收站 (+20⚡)', 'recycle', 'qr_verified', 20);
+
+    // 巨大 3D 碳排怪獸 Boss
+    const bossGroup = new THREE.Group();
+    const bossBody = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1), new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xdc2626, emissiveIntensity: 0.35, roughness: 0.5 }));
+    bossBody.position.y = 3.2; bossGroup.add(bossBody);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), eyeMat);
+    eyeL.position.set(-0.9, 3.6, 2.2); bossGroup.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.9; bossGroup.add(eyeR);
+    bossGroup.position.set(0, 0, -21);
+    scene.add(bossGroup);
+    interactables.push({ group: bossGroup, floatObj: bossBody, title: '👾 碳排怪獸 Boss・淨化攻擊 (+50⚡)', type: 'boss', tier: 'receipt_verified', power: 50, isBoss: true });
+
+    // 4. 視角與移動控制（滑鼠 PointerLock + 手機觸控滑動 + WASD / 虛擬鍵）
+    let yaw = 0, pitch = 0;
+    let isLocked = false;
+    const keys = { f: false, b: false, l: false, r: false };
+    let touchLookId = null, lastTouchX = 0, lastTouchY = 0;
+    let bobTime = 0;
+
+    const overlay = document.getElementById('overlay');
+    document.getElementById('start-btn').addEventListener('click', () => {
+      overlay.style.display = 'none';
+      if (document.body.requestPointerLock) {
+        try { renderer.domElement.requestPointerLock(); } catch {}
+      }
+    });
+
+    renderer.domElement.addEventListener('click', () => {
+      if (overlay.style.display === 'none' && !isLocked && renderer.domElement.requestPointerLock) {
+        try { renderer.domElement.requestPointerLock(); } catch {}
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      isLocked = (document.pointerLockElement === renderer.domElement);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isLocked) return;
+      yaw -= e.movementX * 0.0024;
+      pitch -= e.movementY * 0.0022;
+      pitch = Math.max(-Math.PI / 2.6, Math.min(Math.PI / 2.6, pitch));
+    });
+
+    // 手機滑動轉視角
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (touchLookId === null && e.changedTouches.length > 0) {
+        touchLookId = e.changedTouches[0].identifier;
+        lastTouchX = e.changedTouches[0].clientX;
+        lastTouchY = e.changedTouches[0].clientY;
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchLookId) {
+          yaw -= (t.clientX - lastTouchX) * 0.0045;
+          pitch -= (t.clientY - lastTouchY) * 0.0038;
+          pitch = Math.max(-Math.PI / 2.6, Math.min(Math.PI / 2.6, pitch));
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+        }
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchend', () => { touchLookId = null; });
+
+    window.addEventListener('keydown', (e) => {
+      if (['KeyW','ArrowUp'].includes(e.code)) keys.f = true;
+      if (['KeyS','ArrowDown'].includes(e.code)) keys.b = true;
+      if (['KeyA','ArrowLeft'].includes(e.code)) keys.l = true;
+      if (['KeyD','ArrowRight'].includes(e.code)) keys.r = true;
+      if (e.code === 'KeyE') window.triggerInteract();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['KeyW','ArrowUp'].includes(e.code)) keys.f = false;
+      if (['KeyS','ArrowDown'].includes(e.code)) keys.b = false;
+      if (['KeyA','ArrowLeft'].includes(e.code)) keys.l = false;
+      if (['KeyD','ArrowRight'].includes(e.code)) keys.r = false;
+    });
+
+    const bindBtn = (id, dir) => {
+      const el = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); keys[dir] = true; };
+      const end = (e) => { e.preventDefault(); keys[dir] = false; };
+      el.addEventListener('mousedown', start); el.addEventListener('mouseup', end); el.addEventListener('mouseleave', end);
+      el.addEventListener('touchstart', start); el.addEventListener('touchend', end);
+    };
+    bindBtn('btn-f', 'f'); bindBtn('btn-b', 'b'); bindBtn('btn-l', 'l'); bindBtn('btn-r', 'r');
+
+    // 5. 互動偵測
+    let currentTarget = null;
+    const promptEl = document.getElementById('prompt');
+    const crosshair = document.getElementById('crosshair');
+
+    window.triggerInteract = function() {
+      if (!currentTarget) {
+        showToast("走近發光的據點或 Boss 才能互動！");
+        return;
+      }
+      const t = currentTarget;
+      energy += 15;
+      crystals += 1;
+      document.getElementById('energy-txt').textContent = energy;
+      document.getElementById('crystal-txt').textContent = crystals;
+      showToast(`${t.title} 已觸發！`);
+      pushPower(t.type, t.tier, t.power);
+
+      // 互動回饋彈跳動畫
+      t.floatObj.scale.set(1.35, 1.35, 1.35);
+      setTimeout(() => t.floatObj.scale.set(1, 1, 1), 220);
+    };
+
+    // 6. 動畫迴圈
+    const forward = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+
+      // 計算移動方向
+      let moving = false;
+      const speed = 7.5 * dt;
+      camera.getWorldDirection(forward);
+      forward.y = 0; forward.normalize();
+      right.crossVectors(forward, camera.up).normalize();
+
+      if (keys.f) { camera.position.addScaledVector(forward, speed); moving = true; }
+      if (keys.b) { camera.position.addScaledVector(forward, -speed); moving = true; }
+      if (keys.r) { camera.position.addScaledVector(right, speed); moving = true; }
+      if (keys.l) { camera.position.addScaledVector(right, -speed); moving = true; }
+
+      // 限制活動範圍 & 模擬真實走路腳步晃動
+      camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
+      camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+      if (moving) {
+        bobTime += dt * 10;
+        camera.position.y = 1.75 + Math.sin(bobTime) * 0.085;
+      } else {
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, 1.75, 0.15);
+      }
+
+      // 據點與 Boss 動態旋轉 + 距離偵測
+      currentTarget = null;
+      let minDist = 7.5;
+      interactables.forEach((item, idx) => {
+        if (item.isBoss) {
+          item.floatObj.position.y = 3.2 + Math.sin(t * 1.8) * 0.35;
+          item.floatObj.rotation.y += dt * 0.6;
+        } else {
+          item.floatObj.position.y = 2.0 + Math.sin(t * 2.5 + idx) * 0.25;
+          item.floatObj.rotation.y += dt * 1.4;
+          item.ringObj.rotation.z -= dt * 1.1;
+        }
+        const d = camera.position.distanceTo(new THREE.Vector3(item.group.position.x, camera.position.y, item.group.position.z));
+        if (d < minDist) {
+          minDist = d;
+          currentTarget = item;
+        }
+      });
+
+      if (currentTarget) {
+        promptEl.textContent = `按 E 或點擊互動：${currentTarget.title}`;
+        promptEl.classList.add('show');
+        crosshair.classList.add('active');
+      } else {
+        promptEl.classList.remove('show');
+        crosshair.classList.remove('active');
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
   </script>
 </body>
 </html>
